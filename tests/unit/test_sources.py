@@ -14,7 +14,6 @@ from flighttracker.sources.base import (
     sanitize_params,
 )
 from flighttracker.sources.serpapi import SerpApiClient
-from flighttracker.sources.travelpayouts import TravelpayoutsClient
 
 
 def no_sleep(_: float) -> None:
@@ -87,21 +86,6 @@ def test_client_errors_are_not_retried() -> None:
             origin="SLC", destination="NRT", outbound_date=date(2027, 3, 5), return_date=None
         )
     assert route.call_count == 1
-
-
-@respx.mock
-def test_travelpayouts_token_goes_in_header_not_url() -> None:
-    route = respx.get("https://api.travelpayouts.com/aviasales/v3/prices_for_dates").mock(
-        return_value=httpx.Response(200, json={"success": True, "data": [], "currency": "usd"})
-    )
-    client = TravelpayoutsClient("tp-secret", user_agent="t", sleep=no_sleep)
-    raw = client.prices_for_dates(
-        origin="SLC", destination="NRT", departure_month="2027-03", one_way=False
-    )
-    request = route.calls.last.request
-    assert request.headers["X-Access-Token"] == "tp-secret"
-    assert "tp-secret" not in str(request.url)
-    assert raw.request_params["departure_at"] == "2027-03"
 
 
 @respx.mock

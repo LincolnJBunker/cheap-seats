@@ -1,4 +1,4 @@
-# Every 3 hours: confirm the best candidate with a live Google Flights price (1 SerpApi search per run = ~240/month).
+# Every 3 hours: check one watch against live Google Flights prices (1 SerpApi search per run = ~240/month).
 name: verify
 
 on:

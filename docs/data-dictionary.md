@@ -32,14 +32,14 @@ airlines  │            ├─< fare_observations >─┬─< fare_carriers >�
 
 | Table | Grain | Key columns |
 |---|---|---|
-| `search_runs` | one execution of a job against one source | `job` (`scan`/`verify`), `status`, `requests_made`, `observations_saved`, `error`. |
+| `search_runs` | one execution of a job against one source | `job` (`verify`; `scan` on rows from before December 2026), `status`, `requests_made`, `observations_saved`, `error`. |
 | `raw_responses` | one HTTP response | `request_params` (credentials stripped), `payload` (exact JSON), `payload_sha256`. Purged after 30 days. |
 
 ## Market data
 
 | Table | Grain | Key columns |
 |---|---|---|
-| `fare_observations` | one priced itinerary seen at one moment | `price_cents` + `currency`, `depart_date`, `return_date` (NULL for one-way, enforced by CHECK), `stops`, `duration_min`, `observed_at`. Freshness comes from the run's source (`serpapi` = live, `travelpayouts` = cached). |
+| `fare_observations` | one priced itinerary seen at one moment | `price_cents` + `currency`, `depart_date`, `return_date` (NULL for one-way, enforced by CHECK), `stops`, `duration_min`, `observed_at`. Freshness comes from the run's source (`serpapi` = live, `travelpayouts` = cached, historical rows only). |
 | `fare_carriers` | (observation, airline) | Junction table, so carriers aren't stored as a list in one column. |
 | `booking_options` | (observation, seller) | Where it can be bought and for how much. *Populated in Phase 2.* |
 | `route_price_insights` | one Google `price_insights` block | `level` (low/typical/high), typical range. Cold-start baseline. |

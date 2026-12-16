@@ -16,7 +16,6 @@ uv run pytest                   # unit + integration (uses ft_test)
 | Service | What for | Where the key goes |
 |---|---|---|
 | [Neon](https://neon.tech) | Postgres | `FT_DATABASE_URL`, `FT_MIGRATION_DATABASE_URL` |
-| [Travelpayouts](https://www.travelpayouts.com) | Cached fares (sign up, then API token in your profile) | `FT_TRAVELPAYOUTS_TOKEN` |
 | [SerpApi](https://serpapi.com) | Live Google Flights (250 searches/month free) | `FT_SERPAPI_KEY` |
 | [Resend](https://resend.com) | Email (sends to your own account address without a domain) | `FT_RESEND_API_KEY` |
 
@@ -42,10 +41,10 @@ Watches live in the database, not the repo, so your travel plans don't show up o
 ## 5. GitHub
 1. Push the repo (public: unlimited Actions minutes and free CodeQL).
 2. **Settings → Secrets and variables → Actions**: add `FT_DATABASE_URL`,
-   `FT_MIGRATION_DATABASE_URL`, `FT_TRAVELPAYOUTS_TOKEN`, `FT_SERPAPI_KEY`, `FT_RESEND_API_KEY`.
+   `FT_MIGRATION_DATABASE_URL`, `FT_SERPAPI_KEY`, `FT_RESEND_API_KEY`.
 3. **Settings → Code security**: enable secret scanning, push protection and Dependabot alerts.
-4. Run **Actions → scan → Run workflow**, then **verify**, then **digest** to test it end to end.
+4. Run **Actions → verify → Run workflow**, then **digest** to test it end to end.
 
-Schedules (UTC): scan every 6h at :17, verify every 3h at :47, maintain 09:30, digest 14:00.
+Schedules (UTC): verify every 3h at :47, maintain 09:30, digest 14:00.
 GitHub may start scheduled runs a few minutes late, and disables them after 60 days without repo
 activity (Dependabot PRs usually prevent that).

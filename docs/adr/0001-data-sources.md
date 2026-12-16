@@ -1,6 +1,7 @@
 # ADR 0001: Data sources: APIs only, no scraping
 
-**Status:** accepted · 2026-11-18
+**Status:** accepted · 2026-11-18. The Travelpayouts half was reversed by
+[ADR 0004](0004-remove-travelpayouts.md); the rest stands.
 
 ## Context
 We need live and historical fares for arbitrary routes, for free or close to it, without

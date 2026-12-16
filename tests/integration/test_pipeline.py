@@ -1,4 +1,4 @@
-"""End-to-end: scan (Travelpayouts) -> verify (SerpApi) -> stats -> digest, with HTTP mocked."""
+"""End-to-end: verify (SerpApi) -> stats -> digest, with HTTP mocked."""
 
 from __future__ import annotations
 
@@ -18,12 +18,10 @@ from flighttracker.errors import safe_error_message
 from flighttracker.models import TripType, WatchInput
 from flighttracker.notify.email import render_digest
 from flighttracker.sources.serpapi import SerpApiClient
-from flighttracker.sources.travelpayouts import TravelpayoutsClient
 
 pytestmark = pytest.mark.integration
 
 TODAY = date(2026, 11, 18)
-TP_URL = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates"
 SERP_URL = "https://serpapi.com/search.json"
 
 
@@ -32,9 +30,7 @@ def no_sleep(_: float) -> None:
 
 
 @respx.mock
-def test_full_pipeline(
-    engine: Engine, tp_payload: dict[str, Any], serp_payload: dict[str, Any]
-) -> None:
+def test_full_pipeline(engine: Engine, serp_payload: dict[str, Any]) -> None:
     with engine.begin() as conn:
         user_id = repo.add_user(conn, "me@example.com")
         repo.add_watch(
@@ -51,22 +47,14 @@ def test_full_pipeline(
             ),
         )
 
-    tp_route = respx.get(TP_URL).mock(return_value=httpx.Response(200, json=tp_payload))
     serp_route = respx.get(SERP_URL).mock(return_value=httpx.Response(200, json=serp_payload))
 
-    # --- scan: one request per departure month (March, April) ---
-    tp = TravelpayoutsClient("tp-secret", user_agent="test", sleep=no_sleep)
-    scan = jobs.run_scan(engine, tp, max_requests=10, today=TODAY)
-    assert tp_route.call_count == 2
-    assert scan.observations_saved == 4  # 2 valid items x 2 months
-    assert scan.rejected == 4
-
-    # --- verify: picks the cheapest cached candidate that fits (SLC-NRT 03-05..03-15) ---
+    # --- verify: today's coverage date (window start + ordinal day mod 46), midpoint 10 nights ---
     serp = SerpApiClient("serp-secret", user_agent="test", sleep=no_sleep)
     verify = jobs.run_verify(engine, serp, max_searches=1, monthly_limit=240, today=TODAY)
     assert verify.requests_made == 1
     params = serp_route.calls.last.request.url.params
-    assert (params["outbound_date"], params["return_date"]) == ("2027-03-05", "2027-03-15")
+    assert (params["outbound_date"], params["return_date"]) == ("2027-03-29", "2027-04-08")
 
     with engine.begin() as conn:
         # No credential ever reaches the database.
@@ -78,27 +66,18 @@ def test_full_pipeline(
         ).scalar()
         assert orphans == 0
         runs = conn.execute(text("SELECT job, status::text FROM search_runs ORDER BY id")).all()
-        assert [tuple(r) for r in runs] == [("scan", "succeeded"), ("verify", "succeeded")]
+        assert [tuple(r) for r in runs] == [("verify", "succeeded")]
         assert repo.quota_status(conn, repo.SourceName.SERPAPI) == (1, 240)
 
         repo.refresh_route_stats(conn)
         digest = repo.watch_digest(conn, repo.list_watches(conn)[0])
 
     assert digest.cheapest_live is not None and digest.cheapest_live.price_cents == 64100
-    assert digest.cheapest_cached is not None and digest.cheapest_cached.price_cents == 61200
     assert digest.google_level == "low"
     assert digest.sample_n > 0
 
     email = render_digest("me@example.com", [digest], TODAY)
-    assert "$641" in email.text and "$612" in email.text
-
-    # --- a second verify run skips dates already checked live in the last 24h ---
-    with engine.connect() as conn:
-        watch = repo.list_watches(conn)[0]
-        remaining = repo.cached_candidates(conn, watch)
-    assert all(
-        (c.depart_date, c.return_date) != (date(2027, 3, 5), date(2027, 3, 15)) for c in remaining
-    )
+    assert "$641" in email.text and "$641" in email.html
 
 
 @respx.mock
@@ -131,11 +110,9 @@ PRIVATE_STRINGS = (
     "HND",
     "2027-03",
     "2027-04",
-    "612",
     "641",
     "me@example.com",
     "api_key",
-    "tp-secret",
     "serp-secret",
 )
 
@@ -143,7 +120,6 @@ PRIVATE_STRINGS = (
 @respx.mock
 def test_job_logs_never_reveal_routes_dates_or_prices(
     engine: Engine,
-    tp_payload: dict[str, Any],
     serp_payload: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -162,19 +138,12 @@ def test_job_logs_never_reveal_routes_dates_or_prices(
                 max_nights=14,
             ),
         )
-    respx.get(TP_URL).mock(return_value=httpx.Response(200, json=tp_payload))
     # First SerpApi call is rate limited, so the retry warning path is logged too.
     respx.get(SERP_URL).mock(
         side_effect=[httpx.Response(429), httpx.Response(200, json=serp_payload)]
     )
 
     caplog.set_level(logging.DEBUG)
-    jobs.run_scan(
-        engine,
-        TravelpayoutsClient("tp-secret", user_agent="test", sleep=no_sleep),
-        max_requests=10,
-        today=TODAY,
-    )
     jobs.run_verify(
         engine,
         SerpApiClient("serp-secret", user_agent="test", sleep=no_sleep),
@@ -183,7 +152,7 @@ def test_job_logs_never_reveal_routes_dates_or_prices(
         today=TODAY,
     )
 
-    assert "scan run #" in caplog.text and "verify run #" in caplog.text  # logging did happen
+    assert "verify run #" in caplog.text  # logging did happen
     leaked = [s for s in PRIVATE_STRINGS if s in caplog.text]
     assert leaked == [], f"private values in logs: {leaked}"
 

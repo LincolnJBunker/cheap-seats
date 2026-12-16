@@ -35,7 +35,6 @@ RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 class SourceName(StrEnum):
-    TRAVELPAYOUTS = "travelpayouts"
     SERPAPI = "serpapi"
 
 

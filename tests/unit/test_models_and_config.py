@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from flighttracker.config import MigrationSettings, check_database_url, resolve_ssl_root_cert
 from flighttracker.db.repositories import Watch
-from flighttracker.jobs import coverage_date, months_in_window
+from flighttracker.jobs import coverage_date
 from flighttracker.models import TripType, WatchInput
 
 BASE: dict[str, Any] = {
@@ -82,13 +82,6 @@ class TestDatabaseUrl:
 
 
 class TestScheduling:
-    def test_months_in_window_starts_at_today_and_caps(self) -> None:
-        months = list(months_in_window(date(2027, 1, 1), date(2028, 1, 1), date(2027, 2, 20)))
-        assert months == ["2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07"]
-
-    def test_months_in_window_past_window_is_empty(self) -> None:
-        assert list(months_in_window(date(2026, 1, 1), date(2026, 2, 1), date(2026, 11, 18))) == []
-
     def test_coverage_date_stays_inside_window(self) -> None:
         watch = Watch(
             id=1,

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -43,73 +43,6 @@ def to_cents(amount: Any) -> int:
     if not value.is_finite() or value <= 0:
         raise ValueError(f"price must be positive: {amount!r}")
     return int((value * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-
-
-def _local_date(value: Any) -> date:
-    """ISO datetime with offset (e.g. 2027-03-05T07:10:00-07:00) -> its *local* calendar date."""
-    if not isinstance(value, str):
-        raise ValueError("missing date")
-    return datetime.fromisoformat(value).date()
-
-
-# ---------------------------------------------------------------------------
-# Travelpayouts /aviasales/v3/prices_for_dates
-# ---------------------------------------------------------------------------
-def map_travelpayouts(payload: dict[str, Any], *, cabin: Cabin = Cabin.ECONOMY) -> MapResult:
-    result = MapResult()
-    if payload.get("success") is not True:
-        result.rejected["response not successful"] += 1
-        return result
-
-    currency = str(payload.get("currency", "")).upper()
-    items = payload.get("data")
-    if not isinstance(items, list):
-        result.rejected["data is not a list"] += 1
-        return result
-
-    for item in items:
-        if not isinstance(item, dict):
-            result.rejected["item is not an object"] += 1
-            continue
-        try:
-            result.fares.append(_map_tp_item(item, currency, cabin))
-        except (ValueError, ValidationError) as exc:
-            result.rejected[_reason(exc)] += 1
-    return result
-
-
-def _map_tp_item(item: dict[str, Any], currency: str, cabin: Cabin) -> NormalizedFare:
-    # Prefer the specific airport; fall back to the metro/city code (e.g. NYC) when absent.
-    origin = item.get("origin_airport") or item.get("origin")
-    destination = item.get("destination_airport") or item.get("destination")
-    return_at = item.get("return_at")
-    trip_type = TripType.ROUND_TRIP if return_at else TripType.ONE_WAY
-
-    transfers = item.get("transfers")
-    return_transfers = item.get("return_transfers")
-    # Round trips: "stops" = the worse of the two directions (conservative).
-    stop_values = [
-        v for v in (transfers, return_transfers if return_at else None) if isinstance(v, int)
-    ]
-    stops = max(stop_values) if stop_values else None
-
-    duration = item.get("duration")
-    airline = item.get("airline")
-    carriers = (airline,) if isinstance(airline, str) and airline else ()
-
-    return NormalizedFare(
-        origin=origin,
-        destination=destination,
-        trip_type=trip_type,
-        cabin=cabin,
-        depart_date=_local_date(item.get("departure_at")),
-        return_date=_local_date(return_at) if return_at else None,
-        price_cents=to_cents(item.get("price")),
-        currency=currency,
-        stops=stops,
-        duration_min=duration if isinstance(duration, int) and duration > 0 else None,
-        carriers=carriers,
-    )
 
 
 # ---------------------------------------------------------------------------

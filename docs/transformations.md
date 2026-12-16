@@ -17,30 +17,11 @@ Code: `src/flighttracker/ingest/mappers.py` (bronze to silver) and the materiali
 | Rule | Why |
 |---|---|
 | Money is stored as **integer cents** (`price_cents`), converted with `Decimal` and **round half up**: `$689.50` becomes `68950`, `$100.125` becomes `10013`. | Floats can't represent cents exactly (`0.1 + 0.2 != 0.3`). |
-| Currency is stored as given (ISO 4217, uppercased). **Nothing is ever converted.** We request USD from both sources. Stats only use `USD` rows. | A silent currency conversion is the easiest way to show a fake "deal". |
+| Currency is stored as given (ISO 4217, uppercased). **Nothing is ever converted.** We request USD from SerpApi. Stats only use `USD` rows. | A silent currency conversion is the easiest way to show a fake "deal". |
 | Dates are the **local calendar date at the airport** (`2027-03-05T22:30-07:00` becomes `2027-03-05`, not the UTC date). | That's the date on your ticket. |
 | Timestamps (`observed_at`, `fetched_at`) are `timestamptz` stored in UTC, displayed in your time zone. | No ambiguity across DST. |
 | Bad items are **rejected and counted, never "fixed"**. Reasons are logged per run (e.g. `price must be positive`, `invalid origin`). | A guessed value is worse than a missing one. |
 | Unknown airport/airline codes get a **placeholder** reference row (name = code) so the foreign keys stay strict without dropping data. | Keeps referential integrity; names can be filled later. |
-
-## Travelpayouts `GET /aviasales/v3/prices_for_dates` → `fare_observations`
-
-**Freshness: cached.** These are prices other Aviasales users saw in roughly the last 2–7 days. The
-digest labels them "cached" and they are never used as proof of a live fare.
-
-| Source field | Our column | Transform |
-|---|---|---|
-| `origin_airport` (fallback `origin`) | `routes.origin` | As-is if it matches `^[A-Z]{3}$`, else the item is rejected. Fallback may be a metro code (e.g. `NYC`). |
-| `destination_airport` (fallback `destination`) | `routes.destination` | Same as origin. Prefers the airport (`NRT`) over the metro code (`TYO`). |
-| `return_at` present? | `trip_type` | Present: `round_trip`; absent: `one_way`. |
-| `departure_at` | `depart_date` | Local date (see global rules). |
-| `return_at` | `return_date` | Local date at the destination. |
-| `price` | `price_cents` | Dollars to cents (see global rules). Must be > 0. |
-| top-level `currency` | `currency` | Uppercased (`usd` becomes `USD`). |
-| `transfers`, `return_transfers` | `stops` | One way: `transfers`. Round trip: **max** of the two directions (conservative: "up to N stops each way"). |
-| `duration` | `duration_min` | Total minutes if a positive integer, else NULL. |
-| `airline` | `fare_carriers` | One row with that 2-character code (Travelpayouts only gives the first carrier). |
-| — | `cabin` | Taken from the watch that triggered the scan (the endpoint is economy-only). |
 
 ## SerpApi `engine=google_flights` → `fare_observations` + `route_price_insights`
 
@@ -66,7 +47,7 @@ Per **route × trip type × cabin × departure month**, over observations from t
 USD only.
 
 1. **De-duplicate first.** For each `(route, trip_type, cabin, depart_date, return_date, UTC
-   observation day)` keep only the **cheapest** price. Without this, a cached fare seen four times a
+   observation day)` keep only the **cheapest** price. Without this, a date pair checked four times a
    day would count four times and drag the median toward itself.
 2. Then compute `n`, `min`, `p10`, `p25`, `median` (continuous percentiles, rounded to the cent),
    `mean`, `stddev` (sample).
@@ -82,8 +63,12 @@ Refreshed by `ft maintain` (daily) via `sp_refresh_route_stats()`, which uses
 The SerpApi budget is about 8 searches a day, so the choice is explicit:
 
 1. Watches whose route was checked live **least recently** go first (fair sharing).
-2. For each, the **cheapest cached fare from the last 7 days** that fits the watch (date window,
-   nights range, trip type, cabin) and hasn't been checked live in the last 24 hours.
-3. If there's no cached fare, a **coverage sample**: departure = window start + (today's ordinal
-   day mod window length), return = departure + midpoint of the nights range. Deterministic, so
-   repeated runs walk across the window.
+2. For each, a **coverage sample**: departure = window start + (today's ordinal day mod window
+   length), return = departure + midpoint of the nights range. Deterministic, so repeated runs walk
+   across the window.
+
+## Historical note: Travelpayouts
+Until December 2026 a second source, Travelpayouts, supplied *cached* fares
+([ADR 0004](adr/0004-remove-travelpayouts.md)). Its 19 rows are kept as history: `v_fares` labels
+them `cached`, and they drop out of `route_price_stats` once they are 120 days old. The digest no
+longer shows them.

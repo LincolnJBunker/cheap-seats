@@ -1,20 +1,18 @@
 # Reusable workflow: runs one tracker command against the production database.
-# Called by scan.yml, verify.yml, digest.yml, maintain.yml and migrate.yml.
+# Called by verify.yml, digest.yml, maintain.yml and migrate.yml.
 name: run-job
 
 on:
   workflow_call:
     inputs:
       command:
-        description: "Command to run, e.g. 'ft scan' (fixed strings from the caller workflows)"
+        description: "Command to run, e.g. 'ft verify' (fixed strings from the caller workflows)"
         required: true
         type: string
     secrets:
       FT_DATABASE_URL:
         required: false
       FT_MIGRATION_DATABASE_URL:
-        required: false
-      FT_TRAVELPAYOUTS_TOKEN:
         required: false
       FT_SERPAPI_KEY:
         required: false
@@ -55,8 +53,7 @@ jobs:
           FT_COMMAND: ${{ inputs.command }}
           FT_DATABASE_URL: ${{ secrets.FT_DATABASE_URL }}
           FT_MIGRATION_DATABASE_URL: ${{ secrets.FT_MIGRATION_DATABASE_URL }}
-          FT_TRAVELPAYOUTS_TOKEN: ${{ secrets.FT_TRAVELPAYOUTS_TOKEN }}
           FT_SERPAPI_KEY: ${{ secrets.FT_SERPAPI_KEY }}
           FT_RESEND_API_KEY: ${{ secrets.FT_RESEND_API_KEY }}
-        # Word splitting of $FT_COMMAND is intended ("ft scan" -> ft, scan).
+        # Word splitting of $FT_COMMAND is intended ("ft verify" -> ft, verify).
         run: uv run $FT_COMMAND

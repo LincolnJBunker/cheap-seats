@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from flighttracker.ingest.mappers import map_serpapi, map_travelpayouts, to_cents
-from flighttracker.models import PriceLevel, TripType
+from flighttracker.ingest.mappers import map_serpapi, to_cents
+from flighttracker.models import PriceLevel
 
 
 class TestToCents:
@@ -21,52 +21,6 @@ class TestToCents:
     def test_rejects_non_positive_or_non_numeric(self, amount: Any) -> None:
         with pytest.raises(ValueError):
             to_cents(amount)
-
-
-class TestTravelpayouts:
-    def test_maps_valid_items(self, tp_payload: dict[str, Any]) -> None:
-        result = map_travelpayouts(tp_payload)
-        assert len(result.fares) == 2
-        first = result.fares[0]
-        assert (first.origin, first.destination) == ("SLC", "NRT")  # airport, not metro "TYO"
-        assert first.trip_type is TripType.ROUND_TRIP
-        assert first.price_cents == 61200
-        assert first.currency == "USD"
-        assert first.depart_date == date(2027, 3, 5)  # local date at origin
-        assert first.return_date == date(2027, 3, 15)  # local date at destination
-        assert first.stops == 1  # max(outbound 1, return 0)
-        assert first.carriers == ("DL",)
-        assert first.duration_min == 1210
-
-    def test_rejects_bad_items_with_reasons(self, tp_payload: dict[str, Any]) -> None:
-        result = map_travelpayouts(tp_payload)
-        assert sum(result.rejected.values()) == 2
-        assert any("price must be positive" in r for r in result.rejected)
-        assert any("origin" in r for r in result.rejected)
-
-    def test_unsuccessful_response_maps_to_nothing(self) -> None:
-        result = map_travelpayouts({"success": False, "error": "unauthorized"})
-        assert result.fares == []
-        assert result.rejected["response not successful"] == 1
-
-    def test_one_way_when_no_return(self) -> None:
-        payload = {
-            "success": True,
-            "currency": "usd",
-            "data": [
-                {
-                    "origin_airport": "SLC",
-                    "destination_airport": "LAX",
-                    "price": 59,
-                    "departure_at": "2027-01-10T06:00:00-07:00",
-                    "transfers": 0,
-                }
-            ],
-        }
-        fare = map_travelpayouts(payload).fares[0]
-        assert fare.trip_type is TripType.ONE_WAY
-        assert fare.return_date is None
-        assert fare.stops == 0
 
 
 class TestSerpApi:

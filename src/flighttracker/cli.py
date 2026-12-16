@@ -24,7 +24,6 @@ from flighttracker.models import Cabin, TripType, WatchInput
 from flighttracker.notify.email import render_digest, send_via_resend
 from flighttracker.sources.base import SourceError, SourceName
 from flighttracker.sources.serpapi import SerpApiClient
-from flighttracker.sources.travelpayouts import TravelpayoutsClient
 
 log = logging.getLogger("flighttracker")
 
@@ -170,38 +169,12 @@ def watch_remove(watch_id: int, user: Annotated[str, typer.Option()]) -> None:
 # scheduled jobs
 # ---------------------------------------------------------------------------
 @app.command()
-def scan() -> None:
-    """Fetch cached fares from Travelpayouts for every active watch."""
-    settings = _settings()
-    if not settings.travelpayouts_token:
-        raise _fail("FT_TRAVELPAYOUTS_TOKEN is not set")
-    engine = make_engine(settings.database_url.get_secret_value())
-    client = TravelpayoutsClient(
-        settings.travelpayouts_token.get_secret_value(),
-        user_agent=settings.user_agent,
-        timeout_seconds=settings.http_timeout_seconds,
-    )
-    try:
-        result = jobs.run_scan(
-            engine, client, max_requests=settings.travelpayouts_max_per_run, today=_today()
-        )
-    except SourceError as exc:
-        raise _fail(f"scan failed: {exc}") from None
-    finally:
-        client.close()
-    typer.echo(
-        f"scan: {result.requests_made} requests, {result.observations_saved} fares saved, "
-        f"{result.rejected} rejected"
-    )
-
-
-@app.command()
 def verify(
     max_searches: Annotated[
         int | None, typer.Option(help="Override FT_SERPAPI_MAX_PER_RUN")
     ] = None,
 ) -> None:
-    """Confirm the most promising dates with live Google Flights prices (SerpApi, budgeted)."""
+    """Check each watch's dates against live Google Flights prices (SerpApi, budgeted)."""
     settings = _settings()
     if not settings.serpapi_key:
         raise _fail("FT_SERPAPI_KEY is not set")

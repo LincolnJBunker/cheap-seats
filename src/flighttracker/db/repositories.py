@@ -305,58 +305,6 @@ def deactivate_watch(conn: Connection, user_id: UUID, watch_id: int) -> bool:
 # ---------------------------------------------------------------------------
 # Verify-job helpers
 # ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class Candidate:
-    depart_date: date
-    return_date: date | None
-    cached_price_cents: int
-
-
-def cached_candidates(conn: Connection, watch: Watch, limit: int = 5) -> list[Candidate]:
-    """Cheapest cached (Travelpayouts) date pairs from the last 7 days that fit the watch and
-    have not been checked live in the last 24 hours."""
-    rows = conn.execute(
-        text(
-            """
-            SELECT fo.depart_date, fo.return_date, min(fo.price_cents) AS price_cents
-              FROM fare_observations fo
-              JOIN search_runs sr ON sr.id = fo.search_run_id
-             WHERE fo.route_id = :route
-               AND sr.source = 'travelpayouts'
-               AND fo.observed_at >= now() - interval '7 days'
-               AND fo.trip_type = CAST(:trip AS trip_type)
-               AND fo.cabin = CAST(:cabin AS cabin_class)
-               AND fo.depart_date BETWEEN GREATEST(:dfrom, current_date + 1) AND :dto
-               AND (CAST(:minn AS int) IS NULL
-                    OR (fo.return_date - fo.depart_date) BETWEEN :minn AND :maxn)
-               AND NOT EXISTS (
-                   SELECT 1
-                     FROM fare_observations live
-                     JOIN search_runs lsr ON lsr.id = live.search_run_id
-                    WHERE lsr.source = 'serpapi'
-                      AND live.route_id = fo.route_id
-                      AND live.depart_date = fo.depart_date
-                      AND live.return_date IS NOT DISTINCT FROM fo.return_date
-                      AND live.observed_at >= now() - interval '24 hours')
-             GROUP BY fo.depart_date, fo.return_date
-             ORDER BY price_cents
-             LIMIT :limit
-            """
-        ),
-        {
-            "route": watch.route_id,
-            "trip": watch.trip_type,
-            "cabin": watch.cabin,
-            "dfrom": watch.depart_from,
-            "dto": watch.depart_to,
-            "minn": watch.min_nights,
-            "maxn": watch.max_nights,
-            "limit": limit,
-        },
-    )
-    return [Candidate(r.depart_date, r.return_date, int(r.price_cents)) for r in rows]
-
-
 def last_live_check(conn: Connection, route_id: int) -> datetime | None:
     row = conn.execute(
         text(
@@ -389,7 +337,6 @@ class FareSummary:
 class WatchDigest:
     watch: Watch
     cheapest_live: FareSummary | None
-    cheapest_cached: FareSummary | None
     median_cents: int | None
     sample_n: int
     google_level: str | None
@@ -485,7 +432,6 @@ def watch_digest(conn: Connection, watch: Watch) -> WatchDigest:
     return WatchDigest(
         watch=watch,
         cheapest_live=_cheapest(conn, watch, "serpapi", 48),
-        cheapest_cached=_cheapest(conn, watch, "travelpayouts", 48),
         median_cents=stats.median,
         sample_n=stats.n or 0,
         google_level=insight.level if insight else None,

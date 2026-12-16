@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
@@ -34,7 +35,6 @@ def make_digest(carriers: str) -> WatchDigest:
     return WatchDigest(
         watch=watch,
         cheapest_live=fare,
-        cheapest_cached=None,
         median_cents=None,
         sample_n=0,
         google_level="low",
@@ -48,7 +48,13 @@ def test_digest_contains_key_numbers() -> None:
     assert "$641" in email.html and "$641" in email.text
     assert "typical $780" in email.html
     assert "no history yet" in email.html
+
+
+def test_digest_says_so_when_a_watch_has_no_recent_fare() -> None:
+    digest = replace(make_digest("DL"), cheapest_live=None)
+    email = render_digest("me@example.com", [digest], date(2026, 11, 18))
     assert "nothing in the last 48h" in email.text
+    assert "nothing in the last 48h" in email.html
 
 
 def test_third_party_strings_are_escaped_in_html() -> None:

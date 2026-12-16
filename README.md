@@ -7,9 +7,9 @@ tiers, uses **official APIs only (no scraping)**, and exposes **no ports**.
 
 ```
 GitHub Actions (cron)                         Neon Postgres (TLS, least-privilege roles, RLS)
- ├─ scan     every 6h ─ Travelpayouts API ─┐    raw_responses      (bronze: exact payloads)
- ├─ verify   every 3h ─ SerpApi (Google    ├──▶ fare_observations  (silver: normalized, cents)
- │                      Flights) budgeted ─┘    route_price_stats  (gold: percentiles)
+ ├─ verify   every 3h ─ SerpApi (Google  ─────▶ raw_responses      (bronze: exact payloads)
+ │                      Flights), budgeted      fare_observations  (silver: normalized, cents)
+ │                                              route_price_stats  (gold: percentiles)
  ├─ maintain daily    ─ refresh stats, purge raw payloads
  └─ digest   daily    ─ Resend ─▶ your inbox
 ```
@@ -53,7 +53,8 @@ Full setup (Neon, API keys, GitHub secrets): [docs/setup.md](docs/setup.md).
 - [Setup](docs/setup.md) · [Security](docs/security.md) · [Data dictionary](docs/data-dictionary.md)
 - [Transformations](docs/transformations.md) · [Deal rules](docs/deal-rules.md)
 - ADRs: [data sources](docs/adr/0001-data-sources.md) · [hosting](docs/adr/0002-hosting.md) ·
-  [schema conventions](docs/adr/0003-schema-conventions.md)
+  [schema conventions](docs/adr/0003-schema-conventions.md) ·
+  [removing Travelpayouts](docs/adr/0004-remove-travelpayouts.md)
 
 ## Stack
 Python 3.12 · uv · httpx · Pydantic v2 · SQLAlchemy 2 Core + psycopg 3 · Alembic (SQL migrations) ·

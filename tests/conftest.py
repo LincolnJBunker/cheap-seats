@@ -15,10 +15,5 @@ def load_fixture(name: str) -> dict[str, Any]:
 
 
 @pytest.fixture
-def tp_payload() -> dict[str, Any]:
-    return load_fixture("travelpayouts_prices_for_dates.json")
-
-
-@pytest.fixture
 def serp_payload() -> dict[str, Any]:
     return load_fixture("serpapi_google_flights_round_trip.json")

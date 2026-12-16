@@ -17,9 +17,9 @@
       {% if w.max_price_cents %}&middot; alert under {{ w.max_price_cents | dollars }}{% endif %}
     </div>
     <table style="width: 100%; font-size: 14px; border-collapse: collapse;">
-      {% for label, fare in [("Live (Google Flights via SerpApi)", d.cheapest_live), ("Cached (Travelpayouts, may be stale)", d.cheapest_cached)] %}
+      {% set fare = d.cheapest_live %}
       <tr>
-        <td style="padding: 3px 0; color: #555; width: 45%;">{{ label }}</td>
+        <td style="padding: 3px 0; color: #555; width: 45%;">Live (Google Flights via SerpApi)</td>
         <td style="padding: 3px 0;">
           {% if fare %}
           <strong>{{ fare.price_cents | dollars }} {{ fare.currency }}</strong>
@@ -31,7 +31,6 @@
           {% endif %}
         </td>
       </tr>
-      {% endfor %}
       <tr>
         <td style="padding: 3px 0; color: #555;">Our typical price</td>
         <td style="padding: 3px 0;">
@@ -57,7 +56,6 @@
 
   <p style="font-size: 12px; color: #777; margin-top: 20px; line-height: 1.5;">
     <strong>How to read this.</strong> "Live" prices come from a real Google Flights search made by this tracker.
-    "Cached" prices are other travellers' searches from the past few days and may no longer be available.
     "Our typical price" counts each date pair's cheapest price once per day, so a fare seen many times isn't over-counted.
     All prices are in the listed currency; nothing is converted. Methodology: docs/transformations.md in the repo.
   </p>
