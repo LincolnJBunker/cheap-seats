@@ -103,6 +103,36 @@ def test_verify_stops_when_budget_is_spent(engine: Engine, serp_payload: dict[st
     assert result.skipped_reason and "budget" in result.skipped_reason
 
 
+@respx.mock
+def test_empty_search_counts_as_a_check_so_the_next_route_gets_a_turn(engine: Engine) -> None:
+    with engine.begin() as conn:
+        user_id = repo.add_user(conn, "me@example.com")
+        for destination in ("ZRH", "GVA"):
+            repo.add_watch(
+                conn,
+                user_id,
+                WatchInput(
+                    origin="SLC",
+                    destination=destination,
+                    trip_type=TripType.ONE_WAY,
+                    depart_from=date(2027, 5, 1),
+                    depart_to=date(2027, 5, 31),
+                ),
+            )
+    # What SerpApi sends when Google has no flights: HTTP 200, an error message, no fares.
+    empty = {"error": "Google Flights hasn't returned any results for this query."}
+    route = respx.get(SERP_URL).mock(return_value=httpx.Response(200, json=empty))
+    serp = SerpApiClient("k", user_agent="test", sleep=no_sleep)
+
+    for _ in range(3):
+        result = jobs.run_verify(engine, serp, max_searches=1, monthly_limit=240, today=TODAY)
+        assert (result.requests_made, result.observations_saved) == (1, 0)
+
+    searched = [call.request.url.params["arrival_id"] for call in route.calls]
+    assert sorted(searched[:2]) == ["GVA", "ZRH"]  # the empty route doesn't keep the budget
+    assert searched[2] == searched[0]  # ...but it still gets its next turn
+
+
 # Strings that would reveal travel plans if they appeared in (public) GitHub Actions logs.
 PRIVATE_STRINGS = (
     "SLC",

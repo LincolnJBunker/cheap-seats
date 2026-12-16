@@ -306,12 +306,27 @@ def deactivate_watch(conn: Connection, user_id: UUID, watch_id: int) -> bool:
 # Verify-job helpers
 # ---------------------------------------------------------------------------
 def last_live_check(conn: Connection, route_id: int) -> datetime | None:
+    """When this route was last searched live, whether or not the search found any fares.
+
+    Counting only saved fares would leave a route with no results looking overdue forever, so it
+    would win every turn and use up the budget. Raw responses record empty searches too; fares
+    cover anything older than the raw retention window.
+    """
     row = conn.execute(
         text(
             """
-            SELECT max(fo.observed_at) AS last
-              FROM fare_observations fo JOIN search_runs sr ON sr.id = fo.search_run_id
-             WHERE fo.route_id = :route AND sr.source = 'serpapi'
+            SELECT GREATEST(  -- ignores NULLs
+                (SELECT max(fo.observed_at)
+                   FROM fare_observations fo JOIN search_runs sr ON sr.id = fo.search_run_id
+                  WHERE fo.route_id = r.id AND sr.source = 'serpapi'),
+                (SELECT max(rr.fetched_at)
+                   FROM raw_responses rr JOIN search_runs sr ON sr.id = rr.search_run_id
+                  WHERE sr.source = 'serpapi'
+                    AND rr.request_params ->> 'departure_id' = r.origin
+                    AND rr.request_params ->> 'arrival_id' = r.destination)
+            ) AS last
+              FROM routes r
+             WHERE r.id = :route
             """
         ),
         {"route": route_id},

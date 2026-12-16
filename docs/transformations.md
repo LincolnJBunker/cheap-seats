@@ -63,6 +63,7 @@ Refreshed by `ft maintain` (daily) via `sp_refresh_route_stats()`, which uses
 The SerpApi budget is about 8 searches a day, so the choice is explicit:
 
 1. Watches whose route was checked live **least recently** go first (fair sharing).
+   A search that returns no flights still counts as a check, so it can't hold up the other routes.
 2. For each, a **coverage sample**: departure = window start + (today's ordinal day mod window
    length), return = departure + midpoint of the nights range. Deterministic, so repeated runs walk
    across the window.
