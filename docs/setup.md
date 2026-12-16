@@ -36,6 +36,15 @@ uv run ft watch add SLC NRT --depart 2027-03-01..2027-05-31 --nights 7-14 --user
 uv run ft watch add SLC LAX --one-way --depart 2027-01-05..2027-01-20 --max-price 90 --user you@example.com
 uv run ft watch list
 ```
+Get an email when a watch has a fare at or under a price (`ft watch list` shows the numbers):
+```bash
+uv run ft watch limit 3 700 --user you@example.com
+uv run ft watch limit 3 --off --user you@example.com
+```
+Check that alert emails reach you, using made-up data:
+```bash
+uv run ft alert --test
+```
 Watches live in the database, not the repo, so your travel plans don't show up on GitHub.
 
 ## 5. GitHub
@@ -45,6 +54,6 @@ Watches live in the database, not the repo, so your travel plans don't show up o
 3. **Settings → Code security**: enable secret scanning, push protection and Dependabot alerts.
 4. Run **Actions → verify → Run workflow**, then **digest** to test it end to end.
 
-Schedules (UTC): verify every 3h at :47, maintain 09:30, digest 14:00.
+Schedules (UTC): verify (then alert) every 3h at :47, maintain 09:30, digest 14:00.
 GitHub may start scheduled runs a few minutes late, and disables them after 60 days without repo
 activity (Dependabot PRs usually prevent that).

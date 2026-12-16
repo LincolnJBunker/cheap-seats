@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<body style="font-family: -apple-system, Segoe UI, Roboto, sans-serif; color: #1a1a1a; max-width: 640px; margin: 0 auto; padding: 16px;">
+  {% for a in alerts %}
+  <div style="border: 1px solid #ddd; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px;">
+    <div style="font-size: 13px; font-weight: 600; color: {{ "#b3261e" if a.deal and a.deal.tier == "mistake" else "#146c2e" }};">
+      {{ tier_labels[a.deal.tier] if a.deal else "Under your limit" }}
+    </div>
+    <div style="font-size: 20px; font-weight: 600;">
+      {{ a.fare.origin }} &rarr; {{ a.fare.destination }} &middot; {{ a.fare.price_cents | dollars }}
+    </div>
+    <div style="color: #555; font-size: 14px; margin-bottom: 8px;">{{ a.fare | trip_dates }} &middot; {{ a.fare | fare_details }}</div>
+    {% if a.deal %}
+    <p style="margin: 0 0 8px; font-size: 14px;">{{ a.deal.explanation }}</p>
+    {% endif %}
+    {% if a.limit_watch %}
+    <p style="margin: 0 0 8px; font-size: 14px;">At or under your {{ a.limit_watch.max_price_cents | dollars }} limit for this watch.</p>
+    {% endif %}
+    {% if a.deal and a.deal.tier == "mistake" %}
+    <p style="margin: 0 0 8px; font-size: 14px;">Two separate searches found a fare this low. Book soon, ideally direct with the airline, and don't book anything non-refundable until the ticket is issued: airlines sometimes cancel mistake fares.</p>
+    {% endif %}
+    <a href="{{ a.fare | google_flights_url }}" style="font-size: 14px;">Check it on Google Flights</a>
+  </div>
+  {% endfor %}
+  <p style="font-size: 12px; color: #777; line-height: 1.5;">
+    Prices are for one adult and were live when checked. They can change or sell out at any time.
+  </p>
+</body>
+</html>

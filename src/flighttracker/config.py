@@ -63,7 +63,10 @@ class Settings(BaseSettings):
 
     # Budgets. SerpApi's free plan is 250 searches/month; keep a safety margin.
     serpapi_monthly_limit: int = Field(default=240, ge=1, le=100_000)
-    serpapi_max_per_run: int = Field(default=1, ge=0, le=50)
+    serpapi_max_per_run: int = Field(default=3, ge=0, le=50)
+    # GitHub starts only some scheduled runs, so each run does several searches; this keeps a day
+    # when they all start from using up the month.
+    serpapi_max_per_day: int = Field(default=8, ge=1, le=1_000)
 
     user_agent: str = "flight-deal-tracker/0.1 (personal, non-commercial)"
     http_timeout_seconds: float = Field(default=20.0, gt=0, le=120)

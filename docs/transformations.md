@@ -64,9 +64,13 @@ The SerpApi budget is about 8 searches a day, so the choice is explicit:
 
 1. Watches whose route was checked live **least recently** go first (fair sharing).
    A search that returns no flights still counts as a check, so it can't hold up the other routes.
-2. For each, a **coverage sample**: departure = window start + (today's ordinal day mod window
-   length), return = departure + midpoint of the nights range. Deterministic, so repeated runs walk
-   across the window.
+2. For each, a **coverage sample**: the day number times an irrational constant, keeping the
+   fractional part, picks the departure date (golden ratio) and the trip length (square root of 2).
+   This scatters checks evenly: over a 4-month window, three weeks of daily checks leave no gap longer
+   than 7 days and try every length from 7 to 14 nights. Deterministic, no randomness.
+
+Each run does up to 3 searches, with at most 8 a day and 240 a month. GitHub starts only some of the
+scheduled runs, so one search per run left most of the free budget unused.
 
 ## Historical note: Travelpayouts
 Until December 2026 a second source, Travelpayouts, supplied *cached* fares

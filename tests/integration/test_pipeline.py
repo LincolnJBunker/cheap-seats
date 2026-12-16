@@ -16,7 +16,7 @@ from flighttracker import jobs
 from flighttracker.db import repositories as repo
 from flighttracker.errors import safe_error_message
 from flighttracker.models import TripType, WatchInput
-from flighttracker.notify.email import render_digest
+from flighttracker.notify.email import Email, render_digest
 from flighttracker.sources.serpapi import SerpApiClient
 
 pytestmark = pytest.mark.integration
@@ -49,12 +49,14 @@ def test_full_pipeline(engine: Engine, serp_payload: dict[str, Any]) -> None:
 
     serp_route = respx.get(SERP_URL).mock(return_value=httpx.Response(200, json=serp_payload))
 
-    # --- verify: today's coverage date (window start + ordinal day mod 46), midpoint 10 nights ---
+    # --- verify: today's coverage date (see coverage_date) ---
     serp = SerpApiClient("serp-secret", user_agent="test", sleep=no_sleep)
     verify = jobs.run_verify(engine, serp, max_searches=1, monthly_limit=240, today=TODAY)
     assert verify.requests_made == 1
     params = serp_route.calls.last.request.url.params
-    assert (params["outbound_date"], params["return_date"]) == ("2027-03-29", "2027-04-08")
+    depart = date.fromisoformat(params["outbound_date"])
+    assert date(2027, 3, 1) <= depart <= date(2027, 4, 15)
+    assert 7 <= (date.fromisoformat(params["return_date"]) - depart).days <= 14
 
     with engine.begin() as conn:
         # No credential ever reaches the database.
@@ -72,7 +74,7 @@ def test_full_pipeline(engine: Engine, serp_payload: dict[str, Any]) -> None:
         repo.refresh_route_stats(conn)
         digest = repo.watch_digest(conn, repo.list_watches(conn)[0])
 
-    assert digest.cheapest_live is not None and digest.cheapest_live.price_cents == 64100
+    assert digest.best_fare is not None and digest.best_fare.price_cents == 64100
     assert digest.google_level == "low"
     assert digest.sample_n > 0
 
@@ -182,6 +184,20 @@ def test_job_logs_never_reveal_routes_dates_or_prices(
         today=TODAY,
     )
 
+    # Alerts: one failure (logged) and one success.
+    with engine.begin() as conn:
+        watch = repo.list_watches(conn)[0]
+        repo.set_max_price(conn, watch.user_id, watch.id, 70_000)
+
+    def broken(message: Email, _key: str) -> None:
+        raise RuntimeError(f"could not send {message.subject} to {message.to}")
+
+    with pytest.raises(jobs.AlertError) as failure:
+        jobs.run_alerts(engine, broken)
+    assert not any(p in str(failure.value) for p in PRIVATE_STRINGS)
+    assert jobs.run_alerts(engine, lambda _message, _key: None) == 1
+
+    assert "alert email failed" in caplog.text
     assert "verify run #" in caplog.text  # logging did happen
     leaked = [s for s in PRIVATE_STRINGS if s in caplog.text]
     assert leaked == [], f"private values in logs: {leaked}"

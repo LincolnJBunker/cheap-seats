@@ -60,6 +60,7 @@ class SerpApiClient:
         return_date: date | None,
         cabin: str = "economy",
         adults: int = 1,
+        fresh: bool = False,
     ) -> RawResponse:
         params: dict[str, Any] = {
             "engine": "google_flights",
@@ -74,6 +75,8 @@ class SerpApiClient:
             "gl": "us",
             "api_key": self._api_key,
         }
+        if fresh:  # skip SerpApi's one-hour cache (used to re-check suspected mistake fares)
+            params["no_cache"] = "true"
         if return_date:
             params["return_date"] = return_date.isoformat()
         return self._http.get_json(SEARCH, params)

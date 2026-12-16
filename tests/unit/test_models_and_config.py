@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
+from itertools import pairwise
 from typing import Any
 from uuid import uuid4
 
@@ -103,7 +104,48 @@ class TestScheduling:
             assert target is not None
             depart, ret = target
             assert date(2027, 3, 1) <= depart <= date(2027, 3, 10)
-            assert ret is not None and (ret - depart).days == 10
+            assert ret is not None and 7 <= (ret - depart).days <= 13
+
+    def test_three_weeks_of_checks_reach_every_part_of_a_summer(self) -> None:
+        """Regression: checks used to move one day at a time, so June and July were never seen."""
+        watch = Watch(
+            id=1,
+            user_id=uuid4(),
+            route_id=1,
+            origin="SLC",
+            destination="ZRH",
+            trip_type="round_trip",
+            cabin="economy",
+            depart_from=date(2027, 5, 5),
+            depart_to=date(2027, 8, 31),
+            min_nights=7,
+            max_nights=14,
+            max_price_cents=None,
+        )
+        pairs = [coverage_date(watch, date(2026, 12, 16) + timedelta(days=i)) for i in range(21)]
+        departs = sorted(p[0] for p in pairs if p)
+        assert {d.month for d in departs} == {5, 6, 7, 8}
+        edges = [watch.depart_from, *departs, watch.depart_to]
+        assert max((b - a).days for a, b in pairwise(edges)) <= 7
+        assert len({(p[1] - p[0]).days for p in pairs if p and p[1]}) == 8  # every trip length
+
+    def test_second_check_on_the_same_day_is_a_different_date(self) -> None:
+        watch = Watch(
+            id=1,
+            user_id=uuid4(),
+            route_id=1,
+            origin="SLC",
+            destination="ZRH",
+            trip_type="one_way",
+            cabin="economy",
+            depart_from=date(2027, 5, 5),
+            depart_to=date(2027, 8, 31),
+            min_nights=None,
+            max_nights=None,
+            max_price_cents=None,
+        )
+        today = date(2026, 12, 16)
+        assert len({coverage_date(watch, today, checks_today=n) for n in range(5)}) == 5
 
 
 class TestMigrationSettings:

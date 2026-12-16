@@ -1,13 +1,24 @@
 Flight digest {{ today.isoformat() }}
-Cheapest fares seen in the last 48 hours for each watch.
+Deals from the last 3 days, then each watch's best fare from the last 7.
+
+DEALS
+{% for d in deals %}
+* {{ tier_labels[d.tier] }}: {{ d.explanation }}
+  {{ d.fare | fare_details }}, seen {{ d.fare.observed_at.date().isoformat() }}
+  {{ d.fare | google_flights_url }}
+{% else %}
+Nothing at least 10% below typical in the last 3 days.
+{% endfor %}
+
+YOUR WATCHES
 
 {% for d in digests %}
 {% set w = d.watch %}
 {{ w.origin }} -> {{ w.destination }} ({{ w.trip_type | replace("_", "-") }}, {{ w.cabin | replace("_", " ") }})
   Departing {{ w.depart_from.isoformat() }} to {{ w.depart_to.isoformat() }}{% if w.min_nights %}, {{ w.min_nights }}-{{ w.max_nights }} nights{% endif %}
 
-{% set fare = d.cheapest_live %}
-  Live: {% if fare %}{{ fare.price_cents | dollars }} {{ fare.currency }}, {{ fare.depart_date.isoformat() }}{% if fare.return_date %} - {{ fare.return_date.isoformat() }}{% endif %}, {% if fare.stops is not none %}{{ fare.stops }} stop(s){% else %}stops unknown{% endif %}{% if fare.carriers %}, {{ fare.carriers }}{% endif %}{% else %}nothing in the last 48h{% endif %}
+{% set fare = d.best_fare %}
+  Best fare: {% if fare %}{{ fare.price_cents | dollars }} {{ fare.currency }}, {{ fare | trip_dates }}, {{ fare | fare_details }} (seen {{ fare.observed_at.date().isoformat() }}){% else %}nothing in the last 7 days{% endif %}
 
   Typical: {% if d.sample_n > 0 %}{{ d.median_cents | dollars }} median of {{ d.sample_n }} observations{% if d.sample_n < 20 %} (not reliable yet){% endif %}{% else %}no history yet{% endif %}
 
@@ -17,4 +28,4 @@ Cheapest fares seen in the last 48 hours for each watch.
 {% else %}
 No active watches. Add one with `ft watch add`.
 {% endfor %}
-Live = a real Google Flights search by this tracker.
+Every price comes from a real Google Flights search by this tracker on the date shown, and may have changed since.

@@ -21,7 +21,13 @@ from flighttracker.db.engine import make_engine
 from flighttracker.errors import safe_error_message
 from flighttracker.logging_setup import configure_logging
 from flighttracker.models import Cabin, TripType, WatchInput
-from flighttracker.notify.email import render_digest, send_via_resend
+from flighttracker.notify.email import (
+    Email,
+    render_alerts,
+    render_digest,
+    render_test_alert,
+    send_via_resend,
+)
 from flighttracker.sources.base import SourceError, SourceName
 from flighttracker.sources.serpapi import SerpApiClient
 
@@ -165,6 +171,25 @@ def watch_remove(watch_id: int, user: Annotated[str, typer.Option()]) -> None:
     typer.echo(f"watch #{watch_id} deactivated")
 
 
+@watch_app.command("limit")
+def watch_limit(
+    watch_id: int,
+    user: Annotated[str, typer.Option()],
+    price: Annotated[int | None, typer.Argument(min=1, max=99_999, help="Whole USD")] = None,
+    off: Annotated[bool, typer.Option("--off", help="Remove the limit")] = False,
+) -> None:
+    """Email me when a fare is at or under this price, e.g. ft watch limit 3 700 --user me@x.com"""
+    if (price is None) != off:
+        raise _fail("Give a price, or --off to remove the limit")
+    engine = make_engine(_settings().database_url.get_secret_value())
+    with engine.begin() as conn:
+        user_id = repo.get_user_id(conn, user.strip().lower())
+        cents = price * 100 if price else None
+        if user_id is None or not repo.set_max_price(conn, user_id, watch_id, cents):
+            raise _fail(f"No active watch #{watch_id} for {user}")
+    typer.echo(f"watch #{watch_id} " + (f"alerts at ${price} or less" if price else "has no limit"))
+
+
 # ---------------------------------------------------------------------------
 # scheduled jobs
 # ---------------------------------------------------------------------------
@@ -191,6 +216,7 @@ def verify(
             max_searches=settings.serpapi_max_per_run if max_searches is None else max_searches,
             monthly_limit=settings.serpapi_monthly_limit,
             today=_today(),
+            daily_limit=settings.serpapi_max_per_day,
         )
     except SourceError as exc:
         raise _fail(f"verify failed: {exc}") from None
@@ -202,8 +228,50 @@ def verify(
     note = f" ({result.skipped_reason})" if result.skipped_reason else ""
     typer.echo(
         f"verify: {result.requests_made} searches, {result.observations_saved} fares saved, "
+        f"{result.deals_found} deals, "
         f"SerpApi budget used this month {used}{note}"
     )
+
+
+@app.command()
+def alert(
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Print instead of sending")] = False,
+    test: Annotated[bool, typer.Option("--test", help="Send one made-up alert instead")] = False,
+) -> None:
+    """Email great deals, mistake fares and fares under a price limit. Safe to run repeatedly."""
+    settings = _settings()
+    engine = make_engine(settings.database_url.get_secret_value())
+    if dry_run:
+        with engine.connect() as conn:
+            for user_id, email, _tz in repo.list_users(conn):
+                if alerts := repo.pending_alerts(conn, user_id):
+                    message = render_alerts(email, alerts)
+                    typer.echo(f"--- to: {email}\nsubject: {message.subject}\n\n{message.text}")
+        return
+    key = settings.resend_api_key
+    if key is None:
+        raise _fail("FT_RESEND_API_KEY is not set (use --dry-run to print)")
+
+    def send(message: Email, idempotency_key: str) -> None:
+        send_via_resend(
+            message,
+            api_key=key.get_secret_value(),
+            sender=settings.alert_email_from,
+            idempotency_key=idempotency_key,
+        )
+
+    if test:
+        with engine.connect() as conn:
+            users = repo.list_users(conn)
+        for _user_id, email, _tz in users:
+            send(render_test_alert(email), f"test-{datetime.now(UTC).isoformat()}")
+        typer.echo(f"alert: {len(users)} test emails sent")
+        return
+    try:
+        sent = jobs.run_alerts(engine, send)
+    except jobs.AlertError as exc:
+        raise _fail(str(exc)) from None
+    typer.echo(f"alert: {sent} alerts sent")
 
 
 @app.command()
@@ -215,17 +283,18 @@ def digest(
     engine = make_engine(settings.database_url.get_secret_value())
     with engine.connect() as conn:
         users = repo.list_users(conn)
-        per_user = [
-            (email, [repo.watch_digest(conn, w) for w in repo.list_watches(conn, user_id)])
-            for user_id, email, _tz in users
-        ]
+        per_user = []
+        for user_id, email, _tz in users:
+            watches = repo.list_watches(conn, user_id)
+            digests = [repo.watch_digest(conn, w) for w in watches]
+            per_user.append((email, digests, repo.recent_deals(conn, watches, within_hours=72)))
     resend_key = settings.resend_api_key
     if not dry_run and not resend_key:
         raise _fail("FT_RESEND_API_KEY is not set (use --dry-run to print)")
-    for email, digests in per_user:
+    for email, digests, deals in per_user:
         if not digests:
             continue
-        message = render_digest(email, digests, _today())
+        message = render_digest(email, digests, _today(), deals)
         if dry_run:
             typer.echo(f"--- to: {message.to}\nsubject: {message.subject}\n\n{message.text}")
             continue

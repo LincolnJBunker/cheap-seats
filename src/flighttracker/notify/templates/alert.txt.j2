@@ -1,0 +1,17 @@
+{% for a in alerts %}
+{{ (tier_labels[a.deal.tier] if a.deal else "Under your limit") | upper }}: {{ a.fare.origin }} -> {{ a.fare.destination }}, {{ a.fare.price_cents | dollars }}
+  {{ a.fare | trip_dates }} | {{ a.fare | fare_details }}
+{% if a.deal %}
+  Why: {{ a.deal.explanation }}
+{% endif %}
+{% if a.limit_watch %}
+  At or under your {{ a.limit_watch.max_price_cents | dollars }} limit for this watch.
+{% endif %}
+{% if a.deal and a.deal.tier == "mistake" %}
+  Two separate searches found a fare this low. Book soon, ideally direct with the airline, and don't book
+  anything non-refundable until the ticket is issued: airlines sometimes cancel mistake fares.
+{% endif %}
+  Check it: {{ a.fare | google_flights_url }}
+
+{% endfor %}
+Prices are for one adult and were live when checked. They can change or sell out at any time.

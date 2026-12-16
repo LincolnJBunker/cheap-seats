@@ -26,7 +26,7 @@ airlines  │            ├─< fare_observations >─┬─< fare_carriers >�
 |---|---|---|
 | `users` | a person | `email` (case-insensitive `citext`, unique), `tz` for digest timing. |
 | `watches` | something a user wants tracked | `route_id`, `trip_type`, `cabin`, `depart_from..depart_to`, `min_nights..max_nights` (round trips only, enforced by CHECK), optional `max_price_cents`, `active` (soft delete keeps history). |
-| `alerts_sent` | one alert, per deal per user per channel | Primary key makes sending idempotent: retries can't double-email. |
+| `alerts_sent` | one alerted fare, per user per channel | `deal_id` and/or `limit_watch_id` say why it was sent (at least one is required). The primary key makes sending idempotent. |
 
 ## Provenance
 
@@ -49,7 +49,7 @@ airlines  │            ├─< fare_observations >─┬─< fare_carriers >�
 | Object | Grain | Notes |
 |---|---|---|
 | `route_price_stats` (mat. view) | route × trip type × cabin × departure month | Percentiles over 120 days of de-duplicated daily minimums. |
-| `deals` | (observation, rule version) | Tier, the baseline it was compared to, % below, z-score, and a plain-English `explanation`. *Populated in Phase 1.* |
+| `deals` | (observation, rule version) | Tier, the baseline it was compared to, % below, z-score, and a plain-English `explanation`. Rules: [deal-rules](deal-rules.md). |
 | `api_quota` | (source, month) | `used <= monthly_limit` enforced by CHECK and by `fn_consume_quota`. |
 | `v_fares` (view) | one observation | Everything joined and labelled for humans: dollars, nights, carriers, `live`/`cached`. Start here when exploring in `psql`. |
 

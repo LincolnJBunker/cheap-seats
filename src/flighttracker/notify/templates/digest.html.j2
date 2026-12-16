@@ -2,7 +2,21 @@
 <html lang="en">
 <body style="font-family: -apple-system, Segoe UI, Roboto, sans-serif; color: #1a1a1a; max-width: 640px; margin: 0 auto; padding: 16px;">
   <h2 style="margin: 0 0 4px;">Flight digest &middot; {{ today.isoformat() }}</h2>
-  <p style="margin: 0 0 16px; color: #555;">Cheapest fares seen in the last 48 hours for each watch.</p>
+  <p style="margin: 0 0 16px; color: #555;">Deals from the last 3 days, then each watch's best fare from the last 7.</p>
+
+  <h3 style="margin: 0 0 8px;">Deals</h3>
+  {% for d in deals %}
+  <div style="border: 1px solid #b7dfc0; background: #f3fbf5; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; font-size: 14px;">
+    <strong>{{ tier_labels[d.tier] }}: {{ d.fare.origin }} &rarr; {{ d.fare.destination }} {{ d.fare.price_cents | dollars }}</strong>
+    <div style="color: #555;">{{ d.fare | trip_dates }} &middot; {{ d.fare | fare_details }} &middot; seen {{ d.fare.observed_at.date().isoformat() }}</div>
+    <div style="margin: 4px 0;">{{ d.explanation }}</div>
+    <a href="{{ d.fare | google_flights_url }}">Check it on Google Flights</a>
+  </div>
+  {% else %}
+  <p style="margin: 0; color: #555;">Nothing at least 10% below typical in the last 3 days.</p>
+  {% endfor %}
+
+  <h3 style="margin: 16px 0 8px;">Your watches</h3>
 
   {% for d in digests %}
   {% set w = d.watch %}
@@ -17,17 +31,15 @@
       {% if w.max_price_cents %}&middot; alert under {{ w.max_price_cents | dollars }}{% endif %}
     </div>
     <table style="width: 100%; font-size: 14px; border-collapse: collapse;">
-      {% set fare = d.cheapest_live %}
+      {% set fare = d.best_fare %}
       <tr>
-        <td style="padding: 3px 0; color: #555; width: 45%;">Live (Google Flights via SerpApi)</td>
+        <td style="padding: 3px 0; color: #555; width: 45%;">Best fare, last 7 days</td>
         <td style="padding: 3px 0;">
           {% if fare %}
           <strong>{{ fare.price_cents | dollars }} {{ fare.currency }}</strong>
-          &middot; {{ fare.depart_date.isoformat() }}{% if fare.return_date %} &ndash; {{ fare.return_date.isoformat() }}{% endif %}
-          &middot; {% if fare.stops == 0 %}nonstop{% elif fare.stops is not none %}{{ fare.stops }} stop{{ "s" if fare.stops > 1 }}{% else %}stops unknown{% endif %}
-          {% if fare.carriers %}&middot; {{ fare.carriers }}{% endif %}
+          &middot; {{ fare | trip_dates }} &middot; {{ fare | fare_details }} &middot; seen {{ fare.observed_at.date().isoformat() }}
           {% else %}
-          <span style="color: #888;">nothing in the last 48h</span>
+          <span style="color: #888;">nothing in the last 7 days</span>
           {% endif %}
         </td>
       </tr>
@@ -55,7 +67,8 @@
   {% endfor %}
 
   <p style="font-size: 12px; color: #777; margin-top: 20px; line-height: 1.5;">
-    <strong>How to read this.</strong> "Live" prices come from a real Google Flights search made by this tracker.
+    <strong>How to read this.</strong> Every price comes from a real Google Flights search made by this tracker on the date shown, and may have changed since.
+    Trips with more than 2 stops or far longer than usual for the route are left out.
     "Our typical price" counts each date pair's cheapest price once per day, so a fare seen many times isn't over-counted.
     All prices are in the listed currency; nothing is converted. Methodology: docs/transformations.md in the repo.
   </p>

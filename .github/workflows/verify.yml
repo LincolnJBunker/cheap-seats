@@ -1,4 +1,5 @@
-# Every 3 hours: check one watch against live Google Flights prices (1 SerpApi search per run = ~240/month).
+# Every 3 hours: check up to 3 watches against live Google Flights prices (at most 8 searches a day,
+# 240 a month), then email any great deals, mistake fares or fares under a price limit.
 name: verify
 
 on:
@@ -17,3 +18,15 @@ jobs:
     secrets:
       FT_DATABASE_URL: ${{ secrets.FT_DATABASE_URL }}
       FT_SERPAPI_KEY: ${{ secrets.FT_SERPAPI_KEY }}
+
+  # Separate job, so the search step never sees the email key. Runs even if a search failed: earlier
+  # searches may have found something, and alerts that failed to send last time are retried here.
+  alert:
+    needs: verify
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/_run-job.yml
+    with:
+      command: ft alert
+    secrets:
+      FT_DATABASE_URL: ${{ secrets.FT_DATABASE_URL }}
+      FT_RESEND_API_KEY: ${{ secrets.FT_RESEND_API_KEY }}

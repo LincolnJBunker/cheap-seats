@@ -1,8 +1,8 @@
 # Flight Deal Tracker
 
 A personal flight-deal tracker: watches round-trip and one-way fares to destinations you choose,
-records price history, and emails a daily digest. It's built to grow into deal and mistake-fare
-detection, buy/wait advice, and where-to-book recommendations. It runs for **$0/month** on free
+records price history, spots deals and mistake fares, and emails you about them. It's built to grow
+into buy/wait advice and where-to-book recommendations. It runs for **$0/month** on free
 tiers, uses **official APIs only (no scraping)**, and exposes **no ports**.
 
 ```
@@ -11,10 +11,14 @@ GitHub Actions (cron)                         Neon Postgres (TLS, least-privileg
  │                      Flights), budgeted      fare_observations  (silver: normalized, cents)
  │                                              route_price_stats  (gold: percentiles)
  ├─ maintain daily    ─ refresh stats, purge raw payloads
- └─ digest   daily    ─ Resend ─▶ your inbox
+ ├─ alert    after verify ─ Resend ─▶ your inbox (great deals, mistake fares, price limits)
+ └─ digest   daily    ─ Resend ─▶ your inbox (deals first, then every watch)
 ```
 
-## What's implemented (Phase 0)
+## What's implemented (Phases 0 and 1)
+- Good, great and mistake-fare tiers, each with a plain-English reason; instant emails for great
+  deals, confirmed mistake fares and fares under your price limit, without repeats. See
+  [deal rules](docs/deal-rules.md).
 - Postgres schema in 3NF: integer-cent prices, strict CHECK constraints, targeted indexes
   (including BRIN), a materialized view of route price percentiles, four purpose-built SQL
   functions, least-privilege roles and row-level security. See
@@ -25,17 +29,15 @@ GitHub Actions (cron)                         Neon Postgres (TLS, least-privileg
   [transformations](docs/transformations.md).
 - A monthly API budget enforced atomically in the database (safe under concurrency).
 - `ft` CLI and scheduled GitHub Actions workflows, plus an HTML and plain-text email digest.
-- CI: ruff, strict mypy, 60+ unit and integration tests against real Postgres, pip-audit,
+- CI: ruff, strict mypy, 90+ unit and integration tests against real Postgres, pip-audit,
   gitleaks, CodeQL, Dependabot.
 
 ## Roadmap
-1. **Deals**: good / great / mistake-fare tiers with plain-English explanations; instant alerts
-   for mistake fares ([rules](docs/deal-rules.md)).
-2. **Advice**: BUY / WATCH / WAIT and airline-direct vs OTA recommendations.
-3. **Dashboard**: FastAPI (localhost) + React: price history charts, a deal feed and "how was
-   this computed" panels.
-4. **Multi-user**: managed auth and invites for friends and family (the schema and RLS are
-   already in place).
+- **Phase 2, advice**: BUY / WATCH / WAIT and airline-direct vs OTA recommendations.
+- **Phase 3, dashboard**: FastAPI (localhost) + React: price history charts, a deal feed and "how was
+  this computed" panels.
+- **Phase 4, multi-user**: managed auth and invites for friends and family (the schema and RLS are
+  already in place).
 
 ## Quick start
 ```bash
