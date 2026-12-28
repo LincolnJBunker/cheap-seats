@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -10,6 +11,7 @@ import httpx
 import pytest
 import respx
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from flighttracker import jobs
 from flighttracker.db import repositories as repo
@@ -251,3 +253,52 @@ def test_whole_flow_works_with_only_the_worker_role(engine: Engine) -> None:
             assert len(repo.recent_deals(conn, watches, within_hours=72)) == 1
     finally:
         worker.dispose()
+
+
+@respx.mock
+def test_return_by_keeps_late_returns_out_of_alerts_and_digest(engine: Engine) -> None:
+    with engine.begin() as conn:
+        user_id = repo.add_user(conn, "me@example.com")
+        repo.add_watch(
+            conn,
+            user_id,
+            WatchInput(
+                origin="SLC",
+                destination="FCO",
+                trip_type=TripType.ROUND_TRIP,
+                depart_from=date(2027, 3, 4),
+                depart_to=date(2027, 3, 7),
+                min_nights=7,
+                max_nights=9,
+                return_by=date(2027, 3, 14),
+                max_price_cents=100_000,
+            ),
+        )
+        watch = repo.list_watches(conn, user_id)[0]
+    assert watch.return_by == date(2027, 3, 14)
+    route = mock(payload(700))
+    verify(engine)
+    ret = date.fromisoformat(route.calls[0].request.url.params["return_date"])
+    assert ret <= date(2027, 3, 14)
+    assert len(alert(engine)) == 1
+
+    with engine.connect() as conn:
+        fare = repo.best_fare(conn, watch)
+    assert fare is not None
+    late = replace(fare, return_date=date(2027, 3, 15))
+    assert repo.fits(watch, fare) and not repo.fits(watch, late)
+
+
+def test_database_rejects_a_return_by_no_trip_can_meet(engine: Engine) -> None:
+    with engine.begin() as conn:
+        user_id = repo.add_user(conn, "me@example.com")
+        route_id = repo.get_or_create_route(conn, "SLC", "FCO")
+    with pytest.raises(IntegrityError, match="watches_return_by_fits"), engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO watches (user_id, route_id, trip_type, depart_from, depart_to, "
+                "min_nights, max_nights, return_by) VALUES (:u, :r, 'round_trip', "
+                "'2027-03-04', '2027-03-07', 7, 9, '2027-03-10')"
+            ),
+            {"u": user_id, "r": route_id},
+        )

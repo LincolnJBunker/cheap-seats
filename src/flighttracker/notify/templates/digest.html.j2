@@ -28,6 +28,7 @@
     <div style="color: #555; font-size: 13px; margin-bottom: 8px;">
       Departing {{ w.depart_from.isoformat() }} to {{ w.depart_to.isoformat() }}
       {% if w.min_nights %}&middot; {{ w.min_nights }}&ndash;{{ w.max_nights }} nights{% endif %}
+      {% if w.return_by %}&middot; home by {{ w.return_by.isoformat() }}{% endif %}
       {% if w.max_price_cents %}&middot; alert under {{ w.max_price_cents | dollars }}{% endif %}
     </div>
     <table style="width: 100%; font-size: 14px; border-collapse: collapse;">

@@ -15,7 +15,7 @@ YOUR WATCHES
 {% for d in digests %}
 {% set w = d.watch %}
 {{ w.origin }} -> {{ w.destination }} ({{ w.trip_type | replace("_", "-") }}, {{ w.cabin | replace("_", " ") }})
-  Departing {{ w.depart_from.isoformat() }} to {{ w.depart_to.isoformat() }}{% if w.min_nights %}, {{ w.min_nights }}-{{ w.max_nights }} nights{% endif %}
+  Departing {{ w.depart_from.isoformat() }} to {{ w.depart_to.isoformat() }}{% if w.min_nights %}, {{ w.min_nights }}-{{ w.max_nights }} nights{% endif %}{% if w.return_by %}, home by {{ w.return_by.isoformat() }}{% endif %}
 
 {% set fare = d.best_fare %}
   Best fare: {% if fare %}{{ fare.price_cents | dollars }} {{ fare.currency }}, {{ fare | trip_dates }}, {{ fare | fare_details }} (seen {{ fare.observed_at.date().isoformat() }}){% else %}nothing in the last 7 days{% endif %}

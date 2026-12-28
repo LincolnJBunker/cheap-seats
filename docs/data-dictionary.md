@@ -25,7 +25,7 @@ airlines  │            ├─< fare_observations >─┬─< fare_carriers >�
 | Table | Grain | Key columns |
 |---|---|---|
 | `users` | a person | `email` (case-insensitive `citext`, unique), `tz` for digest timing. |
-| `watches` | something a user wants tracked | `route_id`, `trip_type`, `cabin`, `depart_from..depart_to`, `min_nights..max_nights` (round trips only, enforced by CHECK), optional `max_price_cents`, `active` (soft delete keeps history). |
+| `watches` | something a user wants tracked | `route_id`, `trip_type`, `cabin`, `depart_from..depart_to`, `min_nights..max_nights` (round trips only, enforced by CHECK), optional `max_price_cents`, optional `return_by` (round trips: the whole trip must end by then, enforced by CHECK), `active` (soft delete keeps history). |
 | `alerts_sent` | one alerted fare, per user per channel | `deal_id` and/or `limit_watch_id` say why it was sent (at least one is required). The primary key makes sending idempotent. |
 
 ## Provenance

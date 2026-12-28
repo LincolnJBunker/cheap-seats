@@ -68,9 +68,27 @@ def coverage_date(
         return depart, None
     if watch.min_nights is None or watch.max_nights is None:
         raise ValueError(f"round-trip watch #{watch.id} has no nights range")
+    if watch.return_by:
+        lengths = range(watch.min_nights, watch.max_nights + 1)
+        position = day * DATE_STEP + shift
+        return _fitting_pair(start, watch.depart_to, lengths, watch.return_by, position)
     choices = watch.max_nights - watch.min_nights + 1
     nights = watch.min_nights + int((day * NIGHTS_STEP + shift) % 1 * choices)
     return depart, depart + timedelta(days=nights)
+
+
+def _fitting_pair(
+    start: date, depart_to: date, nights: range, return_by: date, position: float
+) -> tuple[date, date] | None:
+    """With a return-by date only some (departure, nights) pairs fit, so list them and step
+    through the list instead of picking the date and length separately."""
+    pairs = [
+        (start + timedelta(days=d), start + timedelta(days=d + n))
+        for d in range((depart_to - start).days + 1)
+        for n in nights
+        if start + timedelta(days=d + n) <= return_by
+    ]
+    return pairs[int(position % 1 * len(pairs))] if pairs else None
 
 
 def pick_verification_targets(

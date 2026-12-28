@@ -36,6 +36,10 @@ uv run ft watch add SLC NRT --depart 2027-03-01..2027-05-31 --nights 7-14 --user
 uv run ft watch add SLC LAX --one-way --depart 2027-01-05..2027-01-20 --max-price 90 --user you@example.com
 uv run ft watch list
 ```
+A trip that has to fit inside fixed dates, e.g. leave March 4 to 7 and be home by March 14:
+```bash
+uv run ft watch add SLC FCO --depart 2027-03-04..2027-03-07 --nights 7-9 --return-by 2027-03-14 --user you@example.com
+```
 Get an email when a watch has a fare at or under a price (`ft watch list` shows the numbers):
 ```bash
 uv run ft watch limit 3 700 --user you@example.com

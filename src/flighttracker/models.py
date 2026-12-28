@@ -93,6 +93,7 @@ class WatchInput(BaseModel):
     min_nights: int | None = Field(default=None, ge=1, le=60)
     max_nights: int | None = Field(default=None, ge=1, le=60)
     max_price_cents: int | None = Field(default=None, gt=0, lt=10_000_000)
+    return_by: date | None = None  # round trips only: be home by this date
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -110,4 +111,12 @@ class WatchInput(BaseModel):
                 raise ValueError("round-trip watches need --nights MIN-MAX")
             if self.max_nights < self.min_nights:
                 raise ValueError("max nights is less than min nights")
+        if self.return_by is not None:
+            if self.trip_type is TripType.ONE_WAY:
+                raise ValueError("one-way watches don't take a return-by date")
+            if (
+                self.min_nights is not None
+                and (self.return_by - self.depart_from).days < self.min_nights
+            ):
+                raise ValueError("no trip fits: return-by is too soon for the shortest stay")
         return self

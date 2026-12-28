@@ -104,6 +104,9 @@ def watch_add(
     ] = False,
     cabin: Annotated[Cabin, typer.Option()] = Cabin.ECONOMY,
     max_price: Annotated[int | None, typer.Option(help="Alert threshold in whole USD")] = None,
+    return_by: Annotated[
+        str | None, typer.Option(help="Round trips: be home by YYYY-MM-DD")
+    ] = None,
 ) -> None:
     """Track a route, e.g. ft watch add SLC NRT --depart 2027-03-01..2027-05-31 --nights 7-14"""
     window = DATE_RANGE.match(depart)
@@ -126,6 +129,7 @@ def watch_add(
             min_nights=min_n,
             max_nights=max_n,
             max_price_cents=max_price * 100 if max_price else None,
+            return_by=date.fromisoformat(return_by) if return_by else None,
         )
     except ValidationError as exc:
         reasons = "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())
@@ -154,6 +158,7 @@ def watch_list(user: Annotated[str | None, typer.Option()] = None) -> None:
     for w in watches:
         nights = f" {w.min_nights}-{w.max_nights}n" if w.min_nights else ""
         cap = f" <${w.max_price_cents // 100}" if w.max_price_cents else ""
+        cap += f" home by {w.return_by}" if w.return_by else ""
         typer.echo(
             f"#{w.id:<4} {w.origin}->{w.destination} {w.trip_type:<10} {w.cabin:<8} "
             f"{w.depart_from}..{w.depart_to}{nights}{cap}"

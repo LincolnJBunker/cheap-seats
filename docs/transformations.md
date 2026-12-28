@@ -68,6 +68,8 @@ The SerpApi budget is about 8 searches a day, so the choice is explicit:
    fractional part, picks the departure date (golden ratio) and the trip length (square root of 2).
    This scatters checks evenly: over a 4-month window, three weeks of daily checks leave no gap longer
    than 7 days and try every length from 7 to 14 nights. Deterministic, no randomness.
+   With a **return-by date**, only some (departure, length) pairs fit, so the tracker lists them and
+   steps through that list with the golden ratio instead.
 
 Each run does up to 3 searches, with at most 8 a day and 240 a month. GitHub starts only some of the
 scheduled runs, so one search per run left most of the free budget unused.

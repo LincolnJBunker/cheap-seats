@@ -214,12 +214,13 @@ class Watch:
     min_nights: int | None
     max_nights: int | None
     max_price_cents: int | None
+    return_by: date | None = None  # round trips only: be home by this date
 
 
 WATCH_COLUMNS = """
     w.id, w.user_id, w.route_id, r.origin, r.destination, w.trip_type::text AS trip_type,
     w.cabin::text AS cabin, w.depart_from, w.depart_to, w.min_nights, w.max_nights,
-    w.max_price_cents
+    w.max_price_cents, w.return_by
 """
 
 
@@ -259,9 +260,9 @@ def add_watch(conn: Connection, user_id: UUID, watch: WatchInput) -> int:
         text(
             """
             INSERT INTO watches (user_id, route_id, trip_type, cabin, depart_from, depart_to,
-                                 min_nights, max_nights, max_price_cents)
+                                 min_nights, max_nights, max_price_cents, return_by)
             VALUES (:user, :route, CAST(:trip AS trip_type), CAST(:cabin AS cabin_class),
-                    :dfrom, :dto, :minn, :maxn, :maxp)
+                    :dfrom, :dto, :minn, :maxn, :maxp, :rby)
             RETURNING id
             """
         ),
@@ -275,6 +276,7 @@ def add_watch(conn: Connection, user_id: UUID, watch: WatchInput) -> int:
             "minn": watch.min_nights,
             "maxn": watch.max_nights,
             "maxp": watch.max_price_cents,
+            "rby": watch.return_by,
         },
     ).one()
     return int(row.id)
@@ -413,6 +415,8 @@ def fits(watch: Watch, fare: Fare) -> bool:
     ):
         return False
     if not watch.depart_from <= fare.depart_date <= watch.depart_to:
+        return False
+    if watch.return_by and (fare.return_date is None or fare.return_date > watch.return_by):
         return False
     if watch.min_nights is None or watch.max_nights is None or fare.return_date is None:
         return True
